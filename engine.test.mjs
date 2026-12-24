@@ -21,6 +21,18 @@ test('direct and nested API quota errors without status',()=>{
   assert.equal(safeRun('limits',JSON.stringify({error:{error:{code,type:'rate_limit_error',message:secret}}})).title,'Pause automatic retries')
  }
 })
+test('HTTP 429 distinguishes exhausted credit and organization spend from slow down',()=>{
+ for(const code of ['credit_balance_exhausted','organization_spend_limit_exceeded']){
+  const r=safeRun('limits',JSON.stringify({status:429,error:{code,message:secret}}))
+  assert.equal(r.title,'Pause automatic retries')
+  assert.deepEqual(r.trace,['HTTP 429','Quota code or type'])
+  assert.match(r.test,/zero automatic retries/)
+ }
+ const r=safeRun('limits',JSON.stringify({status:429,error:{code:'slow_down',message:secret}}))
+ assert.equal(r.title,'Slow down the caller')
+ assert.deepEqual(r.trace,['HTTP 429','Rate limit code or type'])
+ assert.match(r.test,/bounded retry count/)
+})
 test('rate, auth and transient diagnoses use explicit evidence',()=>{
  assert.equal(safeRun('limits',JSON.stringify({status:429,error:{code:'slow_down',message:secret}})).title,'Slow down the caller')
  assert.equal(safeRun('limits',JSON.stringify({error:{message:'Missing bearer authentication in header',type:'invalid_request_error',code:null}})).title,'Check authentication')
